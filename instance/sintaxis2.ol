@@ -1,5 +1,5 @@
-// Solo para probar el PARSER: el interprete todavia no soporta objetos.
-// Incluye los casos que fallaban en la retroalimentacion del proyecto 2.
+// Prueba del PARSER con los casos que fallaban en la retroalimentacion del proyecto 2.
+// El Checker no debe dar errores.
 
 object Animal(val nombre: String) {
   val patas = 4
@@ -7,6 +7,8 @@ object Animal(val nombre: String) {
 }
 
 object Dog extends Animal
+
+object Hueso
 
 object Caja[T](val contenido: T)
 
@@ -20,11 +22,11 @@ Dog.correr = method(veces: Int): Int
 
 method main {
   val d = new Dog("firulais")
-  val p = new Dog
-  val lista: List[Dog] = new List(new Dog)
+  val p = new Hueso
+  val lista: List[Hueso] = new List(new Hueso)
   val m = if 3 > 2 then 3 else 2
   d.hablar()
-  new Dog
+  new Hueso
   new Dog("rex").hablar()
   for (x in lista) println(x)
   val texto = "dijo \"hola\" y $m o ${ m + 1 }"
