@@ -1,1 +1,16 @@
+# Rascal
 target/
+
+# Kotlin / Gradle (se generan al compilar)
+kotlin-app/build/
+kotlin-app/.gradle/
+.kotlin/
+
+# AST exportado por el Runner (se regenera al correr)
+*.ast.json
+
+# Configuracion local de cada maquina (ruta del JDK)
+kotlin-app/gradle.properties
+
+# Jar de Rascal (pesa mucho; cada uno lo descarga)
+rascal-shell-stable.jar

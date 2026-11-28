@@ -1,0 +1,2 @@
+object Perro(
+method main { }

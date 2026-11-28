@@ -62,7 +62,7 @@ void registrar(asignMetodo(asigna(rutaClase(str cl, list[str] ms), list[Param] p
 }
 
 void registrar(asignMetodo(asigna(rutaId(list[str] ids), _, _, _))) {
-  println("Aviso: <intercalate(".", ids)> = method... se ignora (use NombreDeClase.metodo)");
+  escribir("Aviso: <intercalate(".", ids)> = method... se ignora (use NombreDeClase.metodo)", true);
 }
 
 list[str] linaje(str cl) {
@@ -99,7 +99,7 @@ void asignarCampo(int id, str n, value v) {
 }
 
 value instanciar(str cl, list[value] args) {
-  if (cl == "List" && "List" notin clases) return args;   // List del lenguaje, salvo que el programa defina su propia clase List
+  if (cl == "List" && "List" notin clases) return args; 
   list[str] cadenaClases = linaje(cl);
   list[str] ps = [];
   for (k <- reverse(cadenaClases)) {
@@ -153,7 +153,7 @@ value metodoLista(list[value] xs, "contains", [value x]) = x in xs;
 default value metodoLista(list[value] xs, str m, list[value] args) { throw "Las listas no tienen el metodo <m>"; }
 
 value metodoString(str s, "length", []) = size(s);
-value metodoString(str s, "getSimpleName", []) = s;   // x.getClass.getSimpleName
+value metodoString(str s, "getSimpleName", []) = s;
 default value metodoString(str s, str m, list[value] args) { throw "Los String no tienen el metodo <m>"; }
 
 value obtener(value v, str campo) {
@@ -235,7 +235,7 @@ value evalTexto(str expr, Env env) {
 
 value eval(literal(entero(n)), Env env) = n;
 value eval(literal(booleano(b)), Env env) = b;
-value eval(literal(cadena(s)), Env env) = interpolar(s, env);      // el AST ya guarda el texto sin comillas
+value eval(literal(cadena(s)), Env env) = interpolar(s, env);
 value eval(literal(caracter(s)), Env env) = escapar(s);
 value eval(variable(n), Env env) = buscar(n, env);
 value eval(paren(e), Env env) = eval(e, env);
@@ -320,9 +320,39 @@ Env ejecutar(asignacion(asigna(ruta(list[str] ids), Expression e)), Env env) {
 }
 
 Env ejecutar(imprimir(imprime(t, e)), Env env) {
-  if (t == "println") println(texto(eval(e, env)));
-  else print(texto(eval(e, env)));
+  escribir(texto(eval(e, env)), t == "println");
   return env;
+}
+
+bool capturando = false;
+list[str] salida = [];
+str lineaActual = "";
+
+void escribir(str s, bool salto) {
+  if (!capturando) {
+    if (salto) println(s); else print(s);
+    return;
+  }
+  lineaActual += s;
+  if (salto) {
+    salida += [lineaActual];
+    lineaActual = "";
+  }
+}
+
+void iniciarCaptura() {
+  capturando = true;
+  salida = [];
+  lineaActual = "";
+}
+
+list[str] terminarCaptura() {
+  if (lineaActual != "") salida += [lineaActual];
+  capturando = false;
+  list[str] r = salida;
+  salida = [];
+  lineaActual = "";
+  return r;
 }
 
 Env ejecutar(condicional(si(c, entonces, sino)), Env env) {
