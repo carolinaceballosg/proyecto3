@@ -152,9 +152,6 @@ void revisarConstructor(Tree current, ClassName n, list[Expression] args, Collec
   });
 }
 
-// ---------- override ----------
-
-// Varianza de los genericos de cada clase: Transformer -> ["-", "+"]  ("" = invariante)
 map[str, list[str]] varianzas = ();
 
 map[str, list[str]] calcularVarianzas(Tree pt) {
@@ -174,6 +171,62 @@ void revisarCantidad(ClassName n, int k, Collector c) {
   if (cl in varianzas && size(varianzas[cl]) != k) {
     c.report(error(n, "%v espera %v tipos genericos, pero recibio %v", cl, size(varianzas[cl]), k));
   }
+}
+
+// Una clase generica usada como tipo sin corchetes (val t: Transformer = ...) tambien es error.
+// En new si se permite omitirlos (new List(new Dog) del Snippet 1): ahi los tipos se infieren.
+void revisarSinCorchetes(ClassName n, Collector c) {
+  str cl = "<n>";
+  if (cl in varianzas && size(varianzas[cl]) > 0) {
+    c.report(error(n, "%v espera %v tipos genericos, pero recibio 0", cl, size(varianzas[cl])));
+  }
+}
+
+void revisarCantidadLista(ClassName n, int k, Collector c) {
+  if (k != 1) c.report(error(n, "List espera 1 tipo, pero recibio %v", k));
+}
+
+list[Tree] valoresDelBloque(Block b) {
+  list[Statement] ss = [];
+  if ((Block) `{ <Statement* xs> }` := b) ss = [s | Statement s <- xs];
+  if (ss == []) return [];
+  Statement ultima = ss[size(ss) - 1];
+
+  if ((Statement) `<NewSimple ns>` := ultima) return [ns];
+  if ((Statement) `<NewExpr ne> <StmtSuffix* sufs>` := ultima, [x | StmtSuffix x <- sufs] == []) return [ne];
+  if ((Statement) `<PathName pn>` := ultima) return ultimoId(pn);
+  if ((Statement) `<CallStmt cs>` := ultima,
+      (CallStmt) `<PathName pn> ( <{Expression ","}* args> ) <StmtSuffix* sufs>` := cs,
+      [x | StmtSuffix x <- sufs] == []) return ultimoId(pn);
+  if ((Statement) `<IfExpr ie>` := ultima,
+      (IfExpr) `if <BoolExpr cond> then <IfBranch a> else <IfBranch b2>` := ie) {
+    return [e | IfBranch r <- [a, b2], (IfBranch) `<Expression e>` := r];
+  }
+  return [];
+}
+
+list[Tree] ultimoId(PathName pn) {
+  if ((PathName) `<{Identifier "."}+ ids>` := pn) {
+    list[Identifier] partes = [i | Identifier i <- ids];
+    if ("getClass" in ["<i>" | i <- partes]) return [];
+    return [partes[size(partes) - 1]];
+  }
+  return [];
+}
+
+void revisarRetornoBloque(str m, Block b, Type t, Collector c) {
+  for (Tree v <- valoresDelBloque(b)) {
+    c.requireSubType(v, t, error(v, "El metodo %v debe devolver %t, pero su bloque termina en un valor de tipo %t", m, t, v));
+  }
+}
+
+// Nombre del metodo en una asignacion: Clase.metodo = method ...
+str nombreAsignado(MethodAssignment ma) {
+  for (/(MethodPath) `<ClassName cl> . <{Identifier "."}+ ids>` := ma) {
+    list[Identifier] partes = [i | Identifier i <- ids];
+    return "<partes[size(partes) - 1]>";
+  }
+  return "metodo";
 }
 
 map[str, set[str]] metodosDe = ();
@@ -398,6 +451,9 @@ void collect(MethodDecl current, Collector c) {
     if ([Type t] := tipoAnotado(current), Tree k <- hijos, (MethodBody) `<Expression e>` := k) {
       c.requireSubType(e, t, error(e, "El metodo %v debe devolver %t, pero devuelve %t", "<n>", t, e));
     }
+    if ([Type t] := tipoAnotado(current), Tree k <- hijos, (MethodBody) `<Block b>` := k) {
+      revisarRetornoBloque("<n>", b, t, c);
+    }
   }
   c.enterScope(current);
     collectHijos(current, c);
@@ -405,6 +461,10 @@ void collect(MethodDecl current, Collector c) {
 }
 
 void collect(MethodAssignment current, Collector c) {
+  if ([Type t] := tipoAnotado(current), appl(_, list[Tree] hijos) := current,
+      Tree h <- hijos, appl(regular(\opt(_)), [Block b]) := h) {
+    revisarRetornoBloque(nombreAsignado(current), b, t, c);
+  }
   c.enterScope(current);
     for (/(MethodPath) `<ClassName cl> . <{Identifier "."}+ ids>` := current) {
       conectarAncestros(cl, c);
@@ -428,12 +488,14 @@ void collect(current: (Type) `<ClassName n>`, Collector c) {
     c.fact(current, tipoLista(tipoDesconocido()));
   } else {
     c.use(n, {claseId(), genericoId()});
+    revisarSinCorchetes(n, c);
     c.fact(current, n);
   }
 }
 
 void collect(current: (Type) `<ClassName n> [ <{Type ","}+ args> ]`, Collector c) {
   if ("<n>" == "List" && listaInterna()) {
+    revisarCantidadLista(n, size([a | Type a <- args]), c);
     if (Type el <- args) {
       c.calculate("tipo lista", current, [el], AType (Solver s) { return tipoLista(s.getType(el)); });
     }
@@ -658,6 +720,7 @@ void collect(current: (Expression) `if <BoolExpr cond> then <Expression a> else 
 void tipoNuevo(Tree current, ClassName n, Tree tl, Collector c) {
   str nombre = "<n>";
   if (nombre == "List" && listaInterna()) {
+    if (appl(_, [TypeList tlist]) := tl, (TypeList) `[ <{Type ","}+ ts> ]` := tlist) revisarCantidadLista(n, size([a | Type a <- ts]), c);
     c.fact(current, tipoLista(tipoDesconocido()));
   } else if (nombre in basicos) {
     c.report(error(n, "No se puede usar new con el tipo basico %v", nombre));
