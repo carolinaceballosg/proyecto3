@@ -5,6 +5,7 @@ target/
 kotlin-app/build/
 kotlin-app/.gradle/
 .kotlin/
+kotlin-app/bin/
 
 # AST exportado por el Runner (se regenera al correr)
 *.ast.json
